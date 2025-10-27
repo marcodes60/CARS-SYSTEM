@@ -1,0 +1,326 @@
+<!--
+Car Inventory System - single-file HTML/CSS/JS
+Features:
+- Add / Edit / Delete cars
+- Search, filter and sort
+- Persist data in localStorage
+- Export CSV
+- Responsive layout
+Instructions: save this file as `carsystem.html` and open it in a browser.
+--><!doctype html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Car Inventory System</title>
+  <style>
+    :root{--accent:#0b76ef;--muted:#666}
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,Arial;line-height:1.4;margin:0;background:#f6f8fb;color:#102a43}
+    header{background:linear-gradient(90deg,var(--accent),#2ab6ff);color:white;padding:20px}
+    .container{max-width:1100px;margin:20px auto;padding:16px}
+    .card{background:white;border-radius:10px;padding:16px;box-shadow:0 6px 18px rgba(16,42,67,0.08)}
+    .grid{display:grid;gap:12px}
+    .grid.cols-2{grid-template-columns:1fr 320px}
+    .form-row{display:flex;gap:8px}
+    input,select,button,textarea{font:inherit}
+    input,select,textarea{padding:10px;border-radius:8px;border:1px solid #d9e2ec}
+    button{background:var(--accent);color:white;border:none;padding:10px 14px;border-radius:8px;cursor:pointer}
+    button.ghost{background:transparent;color:var(--accent);border:1px solid rgba(11,118,239,0.12)}
+    .controls{display:flex;gap:8px;align-items:center}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:10px;text-align:left;border-bottom:1px solid #eef3f9}
+    th .sortable{cursor:pointer}
+    .small{font-size:13px;color:var(--muted)}
+    .car-card{display:flex;gap:12px;align-items:center;padding:12px;border-radius:8px;border:1px solid #eef3f9}
+    .car-thumb{width:84px;height:56px;border-radius:6px;object-fit:cover;background:#e6eefc;display:block}
+    .actions{display:flex;gap:8px}
+    .pill{display:inline-block;padding:6px 10px;border-radius:20px;background:#f0f6ff;color:#0b63c7;font-weight:600}
+    .footer{margin-top:18px;display:flex;justify-content:space-between;align-items:center}
+    @media (max-width:880px){.grid.cols-2{grid-template-columns:1fr}
+      header{padding:14px}
+    }
+    /* modal */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,0.45);display:none;align-items:center;justify-content:center}
+    .modal{background:white;border-radius:10px;padding:18px;max-width:720px;width:92%;box-shadow:0 10px 40px rgba(2,6,23,0.35)}
+    .row{display:flex;gap:8px}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1 style="margin:0;font-size:20px">Car Inventory System</h1>
+      <p style="margin:6px 0 0;opacity:.95" class="small">Add, edit, search and manage cars — data saved to your browser.</p>
+    </div>
+  </header>  <main class="container">
+    <div class="grid cols-2">
+      <section class="card" id="left">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <div>
+            <h2 style="margin:0;font-size:16px">Cars</h2>
+            <div class="small">Your saved cars</div>
+          </div>
+          <div class="controls">
+            <input id="search" placeholder="Search make, model, year" />
+            <select id="filterFuel" title="Filter by fuel type">
+              <option value="">All fuel types</option>
+              <option value="Gasoline">Gasoline</option>
+              <option value="Diesel">Diesel</option>
+              <option value="Electric">Electric</option>
+              <option value="Hybrid">Hybrid</option>
+            </select>
+            <button id="btnExport" title="Export as CSV">Export CSV</button>
+          </div>
+        </div><div id="carsList"></div>
+    <div class="footer small">
+      <div id="count">0 cars</div>
+      <div class="small">Built with HTML / JS • Local only</div>
+    </div>
+  </section>
+
+  <aside class="card" id="right">
+    <h3 style="margin-top:0">Add a new car</h3>
+    <form id="carForm">
+      <div style="display:grid;gap:8px">
+        <input id="make" placeholder="Make (e.g., Toyota)" required />
+        <input id="model" placeholder="Model (e.g., Corolla)" required />
+        <div class="form-row">
+          <input id="year" type="number" placeholder="Year" min="1900" max="2099" required />
+          <input id="price" type="number" placeholder="Price" min="0" />
+        </div>
+        <select id="fuel">
+          <option value="Gasoline">Gasoline</option>
+          <option value="Diesel">Diesel</option>
+          <option value="Electric">Electric</option>
+          <option value="Hybrid">Hybrid</option>
+        </select>
+        <input id="image" placeholder="Image URL (optional)" />
+        <textarea id="notes" rows="3" placeholder="Notes (optional)"></textarea>
+
+        <div style="display:flex;gap:8px">
+          <button type="submit">Add car</button>
+          <button type="button" class="ghost" id="btnSample">Load sample</button>
+          <button type="button" class="ghost" id="btnClear">Clear all</button>
+        </div>
+      </div>
+    </form>
+  </aside>
+</div>
+
+<!-- Modal for edit -->
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal card">
+    <h3>Edit car</h3>
+    <form id="editForm">
+      <input id="edit_make" required />
+      <input id="edit_model" required />
+      <div class="row">
+        <input id="edit_year" type="number" min="1900" max="2099" required />
+        <input id="edit_price" type="number" />
+      </div>
+      <select id="edit_fuel">
+        <option value="Gasoline">Gasoline</option>
+        <option value="Diesel">Diesel</option>
+        <option value="Electric">Electric</option>
+        <option value="Hybrid">Hybrid</option>
+      </select>
+      <input id="edit_image" />
+      <textarea id="edit_notes" rows="3"></textarea>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button type="submit">Save</button>
+        <button type="button" class="ghost" id="btnCancelEdit">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+  </main>  <script>
+    // Data structure: {id, make, model, year, price, fuel, image, notes, createdAt}
+    const KEY = 'cars_inventory_v1';
+    let cars = [];
+    let editId = null;
+
+    // DOM
+    const carsList = document.getElementById('carsList');
+    const count = document.getElementById('count');
+    const carForm = document.getElementById('carForm');
+    const editForm = document.getElementById('editForm');
+    const modalBackdrop = document.getElementById('modalBackdrop');
+
+    // load
+    function load(){
+      try{
+        const raw = localStorage.getItem(KEY);
+        cars = raw ? JSON.parse(raw) : [];
+      }catch(e){ cars = [] }
+      render();
+    }
+    function save(){ localStorage.setItem(KEY, JSON.stringify(cars)); }
+
+    function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+
+    // render list (responsive: table on wide screens, cards on small)
+    function render(){
+      const q = document.getElementById('search').value.trim().toLowerCase();
+      const fuel = document.getElementById('filterFuel').value;
+      let list = cars.filter(c=>{
+        if(fuel && c.fuel !== fuel) return false;
+        if(!q) return true;
+        return (c.make+' '+c.model+' '+c.year+' '+(c.notes||'')).toLowerCase().includes(q);
+      });
+
+      count.textContent = list.length + ' car' + (list.length!==1 ? 's' : '');
+
+      if(window.innerWidth > 880){
+        // table
+        const rows = list.map(c=>`
+          <tr>
+            <td style="width:92px"><img src="${c.image||'data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=84 height=56><rect width=84 height=56 fill=%23e6eefc/></svg>'}" class="car-thumb" onerror="this.style.display='none'"/></td>
+            <td><strong>${escapeHtml(c.make)} ${escapeHtml(c.model)}</strong><div class="small">${escapeHtml(c.notes||'')}</div></td>
+            <td>${c.year}</td>
+            <td>${c.fuel}</td>
+            <td>${c.price?formatNumber(c.price):'—'}</td>
+            <td class="actions">
+              <button onclick="onEdit('${c.id}')" class="ghost">Edit</button>
+              <button onclick="onDelete('${c.id}')">Delete</button>
+            </td>
+          </tr>`).join('');
+
+        carsList.innerHTML = `<table><thead><tr><th></th><th><span class="sortable">Make / Model</span></th><th><span class="sortable" onclick="sortBy('year')">Year</span></th><th>Fuel</th><th><span class="sortable" onclick="sortBy('price')">Price</span></th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+      } else {
+        // cards
+        const cards = list.map(c=>`
+          <div class="car-card" style="margin-bottom:8px">
+            <img src="${c.image||'data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=84 height=56><rect width=84 height=56 fill=%23e6eefc/></svg>'}" class="car-thumb" onerror="this.style.display='none'"/>
+            <div style="flex:1">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <div><strong>${escapeHtml(c.make)} ${escapeHtml(c.model)}</strong><div class="small">${c.year} • ${c.fuel} • ${c.price?formatNumber(c.price):'—'}</div></div>
+                <div class="pill">${c.year}</div>
+              </div>
+              <div class="small" style="margin-top:6px">${escapeHtml(c.notes||'')}</div>
+            </div>
+            <div class="actions">
+              <button onclick="onEdit('${c.id}')" class="ghost">Edit</button>
+              <button onclick="onDelete('${c.id}')">Delete</button>
+            </div>
+          </div>`).join('');
+
+        carsList.innerHTML = cards || '<div class="small">No cars yet — add one using the form.</div>';
+      }
+    }
+
+    // helpers
+    function escapeHtml(s){ return String(s||'').replace(/[&<>\"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"})[c]); }
+    function formatNumber(n){ return Number(n).toLocaleString(); }
+
+    // add
+    carForm.addEventListener('submit', e=>{
+      e.preventDefault();
+      const c = {
+        id: uid(),
+        make: document.getElementById('make').value.trim(),
+        model: document.getElementById('model').value.trim(),
+        year: Number(document.getElementById('year').value),
+        price: document.getElementById('price').value ? Number(document.getElementById('price').value) : null,
+        fuel: document.getElementById('fuel').value,
+        image: document.getElementById('image').value.trim() || null,
+        notes: document.getElementById('notes').value.trim() || null,
+        createdAt: new Date().toISOString()
+      };
+      cars.unshift(c);
+      save();
+      render();
+      carForm.reset();
+    });
+
+    // sample data
+    document.getElementById('btnSample').addEventListener('click', ()=>{
+      const sample = [
+        {id:uid(),make:'Toyota',model:'Corolla',year:2018,price:15000,fuel:'Gasoline',notes:'Well maintained',image:null,createdAt:new Date().toISOString()},
+        {id:uid(),make:'Tesla',model:'Model 3',year:2022,price:42000,fuel:'Electric',notes:'Autopilot enabled',image:null,createdAt:new Date().toISOString()},
+        {id:uid(),make:'Ford',model:'Ranger',year:2019,price:26000,fuel:'Diesel',notes:'Good for hauling',image:null,createdAt:new Date().toISOString()}
+      ];
+      cars = sample.concat(cars);
+      save(); render();
+    });
+
+    // clear
+    document.getElementById('btnClear').addEventListener('click', ()=>{
+      if(!confirm('Delete ALL cars? This action cannot be undone.')) return;
+      cars = []; save(); render();
+    });
+
+    // edit
+    window.onEdit = function(id){
+      const c = cars.find(x=>x.id===id); if(!c) return alert('Not found');
+      editId = id;
+      document.getElementById('edit_make').value = c.make;
+      document.getElementById('edit_model').value = c.model;
+      document.getElementById('edit_year').value = c.year;
+      document.getElementById('edit_price').value = c.price||'';
+      document.getElementById('edit_fuel').value = c.fuel;
+      document.getElementById('edit_image').value = c.image||'';
+      document.getElementById('edit_notes').value = c.notes||'';
+      modalBackdrop.style.display = 'flex';
+    }
+    document.getElementById('btnCancelEdit').addEventListener('click', ()=>{ modalBackdrop.style.display='none'; editId=null; });
+
+    editForm.addEventListener('submit', e=>{
+      e.preventDefault();
+      if(!editId) return;
+      const idx = cars.findIndex(x=>x.id===editId);
+      if(idx===-1) return alert('Car missing');
+      cars[idx] = Object.assign({}, cars[idx], {
+        make: document.getElementById('edit_make').value.trim(),
+        model: document.getElementById('edit_model').value.trim(),
+        year: Number(document.getElementById('edit_year').value),
+        price: document.getElementById('edit_price').value ? Number(document.getElementById('edit_price').value) : null,
+        fuel: document.getElementById('edit_fuel').value,
+        image: document.getElementById('edit_image').value.trim() || null,
+        notes: document.getElementById('edit_notes').value.trim() || null,
+      });
+      save(); render(); modalBackdrop.style.display='none'; editId=null;
+    });
+
+    // delete
+    window.onDelete = function(id){
+      if(!confirm('Delete this car?')) return;
+      cars = cars.filter(c=>c.id!==id);
+      save(); render();
+    }
+
+    // search & filter
+    document.getElementById('search').addEventListener('input', render);
+    document.getElementById('filterFuel').addEventListener('change', render);
+
+    // export CSV
+    document.getElementById('btnExport').addEventListener('click', ()=>{
+      if(!cars.length) return alert('No cars to export');
+      const rows = [['Make','Model','Year','Price','Fuel','Notes','Created At']];
+      for(const c of cars) rows.push([c.make,c.model,c.year,c.price||'',c.fuel,c.notes||'',c.createdAt]);
+      const csv = rows.map(r=>r.map(cell=>`"${String(cell||'').replace(/"/g,'""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href=url; a.download = 'cars_export.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+
+    // sort function — simple stable toggles
+    let sortState = {key:null,asc:true};
+    window.sortBy = function(key){
+      if(sortState.key===key) sortState.asc = !sortState.asc; else { sortState.key = key; sortState.asc = true }
+      cars.sort((a,b)=>{
+        const A = a[key]===null||a[key]===undefined? '': a[key];
+        const B = b[key]===null||b[key]===undefined? '': b[key];
+        if(typeof A === 'number' && typeof B === 'number') return sortState.asc? A-B : B-A;
+        return sortState.asc? String(A).localeCompare(String(B)) : String(B).localeCompare(String(A));
+      });
+      save(); render();
+    }
+
+    // small utilities
+    window.addEventListener('resize', render);
+    load();
+
+  </script></body>
+</html>
